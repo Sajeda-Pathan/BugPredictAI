@@ -1,0 +1,14 @@
+Classification Report - Logistic Regression
+
+              precision    recall  f1-score   support
+
+     blocker       0.34      0.99      0.51        72
+    critical       0.62      0.87      0.73       535
+       major       0.29      0.87      0.44       413
+       minor       0.28      0.93      0.43       282
+      normal       0.99      0.63      0.77      6510
+     trivial       0.25      0.98      0.40       188
+
+    accuracy                           0.68      8000
+   macro avg       0.46      0.88      0.55      8000
+weighted avg       0.88      0.68      0.73      8000

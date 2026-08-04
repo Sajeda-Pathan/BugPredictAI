@@ -1,0 +1,82 @@
+[
+  {
+    "Case": "Case 1: Login Crash",
+    "Input": "Application crashes immediately after clicking the Login button. The application becomes unresponsive and closes without displaying any error message. This issue occurs consistently after entering valid credentials.",
+    "Expected": "major/critical/blocker",
+    "Predicted": "critical",
+    "Confidence": "38.7%",
+    "Probabilities": {
+      "blocker": "10.4%",
+      "critical": "38.7%",
+      "major": "21.3%",
+      "minor": "12.8%",
+      "normal": "7.9%",
+      "trivial": "8.8%"
+    },
+    "Status": "PASS"
+  },
+  {
+    "Case": "Case 2: Fatal Segfault",
+    "Input": "Fatal segmentation fault occurs during application startup.",
+    "Expected": "critical/blocker",
+    "Predicted": "critical",
+    "Confidence": "76.4%",
+    "Probabilities": {
+      "blocker": "3.2%",
+      "critical": "76.4%",
+      "major": "7.3%",
+      "minor": "2.5%",
+      "normal": "9.3%",
+      "trivial": "1.2%"
+    },
+    "Status": "PASS"
+  },
+  {
+    "Case": "Case 3: NPE Dashboard",
+    "Input": "Null pointer exception prevents users from accessing the dashboard.",
+    "Expected": "critical/blocker",
+    "Predicted": "blocker",
+    "Confidence": "25.7%",
+    "Probabilities": {
+      "blocker": "25.7%",
+      "critical": "18.1%",
+      "major": "17.4%",
+      "minor": "10.4%",
+      "normal": "22.9%",
+      "trivial": "5.5%"
+    },
+    "Status": "PASS"
+  },
+  {
+    "Case": "Case 4: Minor Alignment",
+    "Input": "Minor text alignment issue on the settings page.",
+    "Expected": "minor/trivial",
+    "Predicted": "minor",
+    "Confidence": "27.3%",
+    "Probabilities": {
+      "blocker": "0.7%",
+      "critical": "3.5%",
+      "major": "23.1%",
+      "minor": "27.3%",
+      "normal": "18.9%",
+      "trivial": "26.5%"
+    },
+    "Status": "PASS"
+  },
+  {
+    "Case": "Case 5: About Typo",
+    "Input": "Typographical error in the About page.",
+    "Expected": "trivial/minor",
+    "Predicted": "trivial",
+    "Confidence": "73.8%",
+    "Probabilities": {
+      "blocker": "1.1%",
+      "critical": "1.4%",
+      "major": "3.0%",
+      "minor": "13.9%",
+      "normal": "7.0%",
+      "trivial": "73.8%"
+    },
+    "Status": "PASS"
+  }
+]

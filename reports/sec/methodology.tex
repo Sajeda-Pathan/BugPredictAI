@@ -1,0 +1,30 @@
+\clearpage
+\section{ANALYSIS AND DESIGN}
+\hline
+Some information about your work.
+
+\subsection{Subsection 1}
+\subsection{ER diagram (if applicable)}
+\subsection{Class \& Object Diagram}
+\subsection{Data flow diagram}
+\subsection*{how to generate the table}
+
+Here is table and how to refere the table is table \ref{tab:table1} in running text...
+% Please add the following required packages to your document preamble:
+% \usepackage{multirow}
+% \usepackage[table,xcdraw]{xcolor}
+% If you use beamer only pass "xcolor=table" option, i.e. \documentclass[xcolor=table]{beamer}
+\begin{table}[H]
+\centering
+\caption{This is my first table}
+\label{tab:table1}
+\begin{tabular}{llllllllll}
+\hline
+\multicolumn{2}{l}{}                                       & \multicolumn{2}{l}{SVM} & \multicolumn{2}{l}{ANN} & \multicolumn{2}{l}{OANN} & \multicolumn{2}{l}{proposed} \\ \cline{3-10} 
+\multicolumn{2}{l}{\multirow{-2}{*}{Dataset}}              & Se         & Sp         & Se         & Sp         & Se          & Sp         & Se            & Sp           \\ \hline
+                                               & Beginan   & 0.7597     & 0.9426     & 0.7597     & 0.9344     & 0.7597      & 0.9344     & 0.7792        & 0.9426       \\ \cline{2-10} 
+\multirow{-2}{*}{MIAS}                         & Malignant & 0.8286     & 0.6939     & 0.8857     & 0.6327     & 0.5714      & 0.8367     & 0.9714        & 0.9184       \\ \hline
+\cellcolor[HTML]{FFFFFF}                       & Beginan   & 0.9856     & 0.9692     & 0.9904     & 0.9538     & 0.9904      & 0.9538     & 0.9952        & 0.9692       \\ \cline{2-10} 
+\multirow{-2}{*}{\cellcolor[HTML]{FFFFFF}DDSM} & Malignant & 0.9327     & 0.8109     & 0.9512     & 0.8533     & 0.9770      & 0.7500     & 0.9902        & 0.7500       \\ \hline
+\end{tabular}
+\end{table}

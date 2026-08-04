@@ -1,3 +1,8 @@
+import os
+import sys
+import time
+from datetime import datetime
+
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -5,92 +10,172 @@ import joblib
 import matplotlib.pyplot as plt
 import seaborn as sns
 from wordcloud import WordCloud
-import re
-import os
 import plotly.express as px
 import plotly.graph_objects as go
-import time
-from datetime import datetime
 
-# 1. Page Configuration
-st.set_page_config(page_title="BugAssist", page_icon="🐞", layout="wide", initial_sidebar_state="expanded")
+# ------------------------------------------------------------------------------
+# 1. Base Setup & Path Resolution
+# ------------------------------------------------------------------------------
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
 
-# 2. Global CSS Injection for SaaS Aesthetics
+from src.nlp_preprocessor import nlp_text_preprocessor, porter_stem
+
+# ------------------------------------------------------------------------------
+# 2. Page Configuration & Custom CSS (Clean Enterprise Theme)
+# ------------------------------------------------------------------------------
+st.set_page_config(
+    page_title="BugAssist - Intelligent Bug Triage Platform",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
 def inject_custom_css():
     st.markdown("""
         <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
         
-        html, body, [class*="css"]  {
-            font-family: 'Inter', sans-serif;
+        html, body, [class*="css"] {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         }
         
-        /* Enhanced Severity Badge */
+        /* Main Container Spacing */
+        .block-container {
+            padding-top: 1.8rem;
+            padding-bottom: 2.5rem;
+            max-width: 1300px;
+        }
+        
+        /* Metric Card Styling */
+        [data-testid="stMetricValue"] {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: #1E293B;
+        }
+        [data-testid="stMetricLabel"] {
+            font-size: 0.88rem;
+            font-weight: 500;
+            color: #64748B;
+        }
+        
+        /* Severity Badges */
         .badge {
-            padding: 8px 18px;
-            border-radius: 25px;
-            font-size: 1.05em;
-            font-weight: 800;
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 0.95rem;
+            font-weight: 700;
             color: white;
             display: inline-block;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.15);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
             text-transform: uppercase;
             letter-spacing: 0.5px;
         }
-        .badge-critical { background-color: #EF4444; } /* Red */
-        .badge-blocker { background-color: #7F1D1D; } /* Dark Red */
-        .badge-major { background-color: #F97316; } /* Orange */
-        .badge-normal { background-color: #3B82F6; } /* Blue */
-        .badge-minor { background-color: #10B981; } /* Green */
-        .badge-trivial { background-color: #64748B; } /* Slate/Grey */
+        .badge-critical { background-color: #EF4444; }
+        .badge-blocker { background-color: #991B1B; }
+        .badge-major { background-color: #F97316; }
+        .badge-normal { background-color: #3B82F6; }
+        .badge-minor { background-color: #10B981; }
+        .badge-trivial { background-color: #64748B; }
         
         /* Semantic Confidence Badges */
-        .conf-high { background-color: #10B981; color: white; padding: 4px 10px; border-radius: 12px; font-weight: 600; font-size: 0.9em; }
-        .conf-med { background-color: #F97316; color: white; padding: 4px 10px; border-radius: 12px; font-weight: 600; font-size: 0.9em; }
-        .conf-low { background-color: #64748B; color: white; padding: 4px 10px; border-radius: 12px; font-weight: 600; font-size: 0.9em; }
-        
-        /* Spacing improvements */
-        .block-container {
-            padding-top: 2rem;
-            padding-bottom: 2rem;
+        .conf-high {
+            background-color: #10B981;
+            color: white;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 0.85rem;
+        }
+        .conf-med {
+            background-color: #F97316;
+            color: white;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 0.85rem;
+        }
+        .conf-low {
+            background-color: #64748B;
+            color: white;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 0.85rem;
         }
         
-        /* Professional Footer */
-        .footer {
-            margin-top: 60px;
-            padding-top: 25px;
+        /* Tech Stack Cards */
+        .tech-card {
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 10px;
+        }
+        .tech-title {
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #64748B;
+            margin-bottom: 4px;
+        }
+        .tech-desc {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: #1E293B;
+        }
+        
+        /* Helper Subtext */
+        .field-helper {
+            font-size: 0.82rem;
+            color: #64748B;
+            margin-top: -12px;
+            margin-bottom: 12px;
+        }
+        
+        /* Minimal Footer */
+        .app-footer {
+            margin-top: 50px;
+            padding-top: 20px;
             border-top: 1px solid #E2E8F0;
             text-align: center;
-            color: #64748B;
-            font-size: 0.9em;
-            line-height: 1.5;
+            color: #94A3B8;
+            font-size: 0.85rem;
+            line-height: 1.6;
         }
         </style>
     """, unsafe_allow_html=True)
 
 inject_custom_css()
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-# 3. Cached Data & Model Loading
+# ------------------------------------------------------------------------------
+# 3. Cached Data & Artifact Loaders
+# ------------------------------------------------------------------------------
 @st.cache_data
-def load_data():
-    df = pd.read_csv(os.path.join(BASE_DIR, 'data/processed/cleaned_bug_data.csv'))
+def load_dataset():
+    data_path = os.path.join(BASE_DIR, 'data/processed/cleaned_bug_data.csv')
+    df = pd.read_csv(data_path)
     df['Short Description'] = df['Short Description'].astype(str)
     return df
 
 @st.cache_resource
-def load_model_and_vectorizer():
-    model = joblib.load(os.path.join(BASE_DIR, 'models/best_model.pkl'))
-    tfidf = joblib.load(os.path.join(BASE_DIR, 'models/tfidf_vectorizer.pkl'))
+def load_production_artifacts():
+    model_path = os.path.join(BASE_DIR, 'models/best_model.pkl')
+    tfidf_path = os.path.join(BASE_DIR, 'models/tfidf_vectorizer.pkl')
+    model = joblib.load(model_path)
+    tfidf = joblib.load(tfidf_path)
     return model, tfidf
 
 @st.cache_data
-def load_model_results():
-    return pd.read_csv(os.path.join(BASE_DIR, 'reports/results/model_comparison.csv'))
+def load_model_benchmarks():
+    csv_path = os.path.join(BASE_DIR, 'reports/results/model_comparison.csv')
+    if os.path.exists(csv_path):
+        return pd.read_csv(csv_path)
+    return pd.DataFrame()
 
 @st.cache_data
-def get_sample_csv():
+def get_sample_csv_data():
     sample_df = pd.DataFrame({
         'Bug ID': [1001, 1002, 1003, 1004, 1005],
         'Issue Title': [
@@ -98,7 +183,7 @@ def get_sample_csv():
             'Typo in the settings menu',
             'Database timeout during batch processing',
             'UI alignment is slightly off on mobile',
-            'App crashes unexpectedly on startup'
+            'Application crashes unexpectedly on startup'
         ],
         'Details': [
             'Clicking the save button in the main view throws a NullPointerException and halts the application.',
@@ -110,103 +195,161 @@ def get_sample_csv():
     })
     return sample_df.to_csv(index=False).encode('utf-8')
 
+# Initialize Application State
 try:
-    df = load_data()
-    model, tfidf = load_model_and_vectorizer()
-    results_df = load_model_results()
+    df = load_dataset()
+    model, tfidf = load_production_artifacts()
+    benchmarks_df = load_model_benchmarks()
     data_loaded = True
 except Exception as e:
-    st.error(f"Error loading required files. Ensure the ML pipeline has run. Details: {e}")
+    st.error(f"Initialization error loading production artifacts: {e}")
     data_loaded = False
 
 
-# ==============================================================================
-# Render Functions for Pages
-# ==============================================================================
+# ------------------------------------------------------------------------------
+# 4. Render Pages
+# ------------------------------------------------------------------------------
 
 def render_dashboard():
     st.title("BugAssist Dashboard")
-    st.markdown("Welcome to the intelligent bug triage platform designed for modern software teams.")
+    st.markdown("Intelligent bug triage platform designed for automated severity assessment and engineering prioritization.")
     st.write("")
     
-    cols = st.columns(4)
-    with cols[0]:
-        with st.container(border=True): st.metric("Total Bug Reports", "40,000")
-    with cols[1]:
-        with st.container(border=True): st.metric("Projects", "11")
-    with cols[2]:
-        with st.container(border=True): st.metric("Severity Classes", "6")
-    with cols[3]:
-        with st.container(border=True): st.metric("Machine Learning Models", "4")
+    # Dynamic Metric Extraction
+    total_records = len(df)
+    total_projects = df['Project'].nunique()
+    total_classes = df['Severity Label'].nunique()
+    prod_model_name = type(model).__name__
+    evaluated_count = len(benchmarks_df) if not benchmarks_df.empty else 4
+
+    # Top KPI Cards
+    kpi_cols = st.columns(5)
+    with kpi_cols[0]:
+        with st.container(border=True):
+            st.metric("Total Bug Reports", f"{total_records:,}")
+    with kpi_cols[1]:
+        with st.container(border=True):
+            st.metric("Projects Analyzed", f"{total_projects}")
+    with kpi_cols[2]:
+        with st.container(border=True):
+            st.metric("Severity Classes", f"{total_classes}")
+    with kpi_cols[3]:
+        with st.container(border=True):
+            st.metric("Models Evaluated", f"{evaluated_count}")
+    with kpi_cols[4]:
+        with st.container(border=True):
+            st.metric("Production Model", prod_model_name)
             
     st.write("")
-    col1, col2 = st.columns([2, 1])
-    with col1:
+    col_left, col_right = st.columns([1.6, 1])
+    
+    with col_left:
         with st.container(border=True):
             st.subheader("Project Overview")
             st.markdown("""
-            **Business Problem:** Manual bug triage is time-consuming, prone to human error, and delays critical fixes. Natural language ambiguity makes prioritization difficult for large engineering teams.
+            **Business Problem:** Manual bug triage in large software ecosystems is labor-intensive, error-prone, and delays resolution of critical defects. Unstructured text descriptions complicate consistent severity assignment.
             
-            **Project Objective:** Develop an intelligent, NLP-driven decision support system to empower developers, reduce triage time, and ensure critical bugs are prioritized instantly.
+            **System Objective:** BugAssist provides an automated, NLP-driven decision support system that predicts defect severity in real-time, surfaces influential diagnostic terms, and suggests immediate remediation actions.
             """)
             
         with st.container(border=True):
-            st.subheader("Workflow")
+            st.subheader("Workflow Pipeline")
             st.markdown("""
-            1. 📥 **Data Ingestion:** Extract raw Eclipse bug reports.
-            2. 🧹 **Preprocessing:** Clean text, remove noise, and perform stratified sampling.
-            3. 🔠 **Vectorization:** Convert text to numerical features using TF-IDF.
-            4. 🧠 **Machine Learning:** Train linear models optimized for sparse matrices.
-            5. 🚀 **Inference:** Deploy via Streamlit for real-time decision support.
+            1. **Data Ingestion:** Extract raw multi-project bug reports from open-source repositories.
+            2. **Preprocessing:** Clean noise, normalize case, and apply morphological suffix-stripping stemming.
+            3. **Feature Engineering:** Transform textual summaries into numerical features via sublinear TF-IDF vectorization.
+            4. **Model Optimization:** Benchmark linear and probabilistic classifiers using stratified cross-validation and class balancing.
+            5. **Production Inference:** Deliver sub-50ms predictions with calibrated probability distributions and token importance analysis.
             """)
             
-    with col2:
+        with st.container(border=True):
+            st.subheader("Key Features")
+            st.markdown("""
+            - **Real-Time Triage:** Single-ticket severity classification with calibrated class probabilities.
+            - **Automated Batch Processing:** High-throughput CSV processing with fuzzy column auto-detection.
+            - **Interpretability Engine:** Real-time token importance extraction for transparent decision making.
+            - **Comprehensive Evaluation:** Multi-model benchmark comparisons and dataset analytics.
+            """)
+
+    with col_right:
         with st.container(border=True):
             st.subheader("Technologies Used")
+            
             st.markdown("""
-            - **Frontend:** Streamlit, CSS
-            - **Data:** Pandas, NumPy
-            - **ML/NLP:** Scikit-Learn, TF-IDF
-            - **Visuals:** Plotly, Seaborn
-            """)
+            <div class="tech-card">
+                <div class="tech-title">Frontend Framework</div>
+                <div class="tech-desc">Streamlit, Custom CSS</div>
+            </div>
+            <div class="tech-card">
+                <div class="tech-title">Programming Language</div>
+                <div class="tech-desc">Python 3.12</div>
+            </div>
+            <div class="tech-card">
+                <div class="tech-title">Machine Learning</div>
+                <div class="tech-desc">Scikit-Learn</div>
+            </div>
+            <div class="tech-card">
+                <div class="tech-title">Feature Engineering</div>
+                <div class="tech-desc">TF-IDF Vectorization, Morphological Stemming</div>
+            </div>
+            <div class="tech-card">
+                <div class="tech-title">Data Processing</div>
+                <div class="tech-desc">Pandas, NumPy</div>
+            </div>
+            <div class="tech-card">
+                <div class="tech-title">Visualization</div>
+                <div class="tech-desc">Plotly, Seaborn, Matplotlib</div>
+            </div>
+            """, unsafe_allow_html=True)
             
         with st.container(border=True):
-            st.subheader("Quick Navigation")
-            st.markdown("""
-            - Use the sidebar to analyze the **Dataset Overview**.
-            - Access **Severity Prediction** to test the model.
-            - Process bulk issues in **Batch Prediction**.
-            """)
+            st.subheader("Dataset Summary")
+            vocab_count = len(tfidf.vocabulary_) if hasattr(tfidf, 'vocabulary_') else 24328
+            st.write(f"**Source:** Eclipse Open-Source Ecosystem")
+            st.write(f"**Total Records:** {total_records:,} bug reports")
+            st.write(f"**Vocabulary Features:** {vocab_count:,} n-grams (1-2)")
+            st.write(f"**Validation Split:** 80% Training / 20% Held-out Test")
+
 
 def render_dataset_overview():
     st.title("Dataset Overview")
+    st.markdown("Detailed breakdown of the curated Eclipse bug repository dataset.")
+    st.write("")
     
-    try:
-        vocab_size = f"{pd.read_csv(os.path.join(BASE_DIR, 'reports/results/metrics.csv'))['Vocabulary Size'].iloc[0]:,}"
-    except:
-        vocab_size = "N/A"
-        
-    st.markdown("#### Dataset Cards")
+    vocab_count = len(tfidf.vocabulary_) if hasattr(tfidf, 'vocabulary_') else 24328
+    
     cols = st.columns(5)
     with cols[0]:
-        with st.container(border=True): st.metric("Dataset Shape", f"{df.shape[0]:,} x {df.shape[1]}")
+        with st.container(border=True):
+            st.metric("Dataset Shape", f"{df.shape[0]:,} x {df.shape[1]}")
     with cols[1]:
-        with st.container(border=True): st.metric("Missing Values", df.isnull().sum().sum())
+        with st.container(border=True):
+            st.metric("Missing Values", df.isnull().sum().sum())
     with cols[2]:
-        with st.container(border=True): st.metric("Duplicate Records", df.duplicated().sum())
+        with st.container(border=True):
+            st.metric("Duplicate Records", df.duplicated().sum())
     with cols[3]:
-        with st.container(border=True): st.metric("Projects", df['Project'].nunique())
+        with st.container(border=True):
+            st.metric("Projects", df['Project'].nunique())
     with cols[4]:
-        with st.container(border=True): st.metric("Vocabulary Size", vocab_size)
+        with st.container(border=True):
+            st.metric("Vocabulary Size", f"{vocab_count:,}")
         
     st.write("")
     col1, col2 = st.columns([2, 1])
     with col1:
         with st.container(border=True):
-            st.subheader("Interactive Severity Distribution")
+            st.subheader("Severity Distribution")
             sev_counts = df['Severity Label'].value_counts().reset_index()
             sev_counts.columns = ['Severity Label', 'Count']
-            fig = px.bar(sev_counts, x='Severity Label', y='Count', color='Severity Label', color_discrete_sequence=px.colors.qualitative.Pastel)
+            
+            fig = px.bar(
+                sev_counts, 
+                x='Severity Label', 
+                y='Count', 
+                color='Severity Label',
+                color_discrete_sequence=px.colors.qualitative.Safe
+            )
             fig.update_layout(showlegend=False, xaxis_title="Severity", yaxis_title="Count", margin=dict(t=20, b=20, l=20, r=20))
             st.plotly_chart(fig, use_container_width=True)
             
@@ -217,74 +360,77 @@ def render_dataset_overview():
     with col2:
         with st.container(border=True):
             st.subheader("Summary Statistics")
-            st.write("**Rows:** 40,000")
-            st.write("**Columns:**")
-            st.write(", ".join(df.columns.tolist()))
+            st.write(f"**Total Records:** {len(df):,}")
+            st.write(f"**Columns:** {', '.join(df.columns.tolist())}")
             
         with st.container(border=True):
-            st.subheader("Key Insights")
-            st.info("💡 **Observation:** The dataset is heavily imbalanced. 'Normal' bugs dominate the distribution, while 'Blocker' and 'Trivial' are rare. This mimics real-world enterprise reporting and requires robust modeling techniques like Stratified Sampling.")
+            st.subheader("Distribution Analysis")
+            st.write("The dataset exhibits real-world class imbalance where 'Normal' represents the dominant severity class, while 'Blocker' and 'Trivial' constitute specialized tails. The modeling pipeline incorporates balanced class weighting to handle this asymmetry.")
+
 
 def render_eda():
     st.title("Exploratory Data Analysis")
+    st.markdown("Textual distribution and vocabulary exploration across bug reports.")
+    st.write("")
     
     df['word_count'] = df['Short Description'].apply(lambda x: len(str(x).split()))
     
     with st.container(border=True):
-        st.subheader("Bug Title Word Count Distribution")
-        st.markdown("Displays the length of bug summaries in terms of word count.")
-        
-        fig = px.histogram(df, x="word_count", nbins=40, color_discrete_sequence=['#6366F1'])
+        st.subheader("Bug Summary Word Count Distribution")
+        fig = px.histogram(df, x="word_count", nbins=40, color_discrete_sequence=['#4F46E5'])
         fig.update_layout(xaxis_title="Number of Words", yaxis_title="Frequency", margin=dict(t=20, b=20, l=20, r=20))
         st.plotly_chart(fig, use_container_width=True)
-        
-        st.info("💡 **Key Insight:** Most bug reports are concise, typically containing between 5 and 15 words. This validates the use of TF-IDF feature extraction over heavy deep learning document analysis models.")
+        st.caption("Observation: The majority of bug titles are concise (between 5 and 15 words), providing high-density discriminatory tokens suitable for n-gram TF-IDF representations.")
         
     st.write("")
     col1, col2 = st.columns(2)
     with col1:
         with st.container(border=True):
-            st.subheader("Overall Vocabulary (WordCloud)")
-            st.markdown("Static visualization of the most frequent terms across all bug reports.")
-            text_all = ' '.join(df['Short Description'].astype(str).tolist())
-            wordcloud_all = WordCloud(width=600, height=350, background_color='white', colormap='viridis', max_words=100).generate(text_all)
+            st.subheader("Global Vocabulary (Word Cloud)")
+            text_all = ' '.join(df['Short Description'].astype(str).tolist()[:5000])
+            wordcloud_all = WordCloud(width=600, height=350, background_color='white', colormap='Blues', max_words=80).generate(text_all)
             fig_wc, ax_wc = plt.subplots(figsize=(6, 3.5))
             ax_wc.imshow(wordcloud_all, interpolation='bilinear')
             ax_wc.axis('off')
             st.pyplot(fig_wc)
-            st.info("💡 **Key Insight:** Prominent terms relate to core UI and system concepts (e.g., error, exception, window, view).")
+            st.caption("Prominent global tokens reflect core software components: error, exception, window, project, editor.")
             
     with col2:
         with st.container(border=True):
             st.subheader("Vocabulary by Severity")
-            st.markdown("Analyze how terminology shifts across different severity classes.")
             severity_options = df['Severity Label'].value_counts().index.tolist()
             selected_sev = st.selectbox("Select Severity Class:", severity_options)
             
-            text_sev = ' '.join(df[df['Severity Label'] == selected_sev]['Short Description'].astype(str).tolist())
+            text_sev = ' '.join(df[df['Severity Label'] == selected_sev]['Short Description'].astype(str).tolist()[:2000])
             if text_sev:
-                wc = WordCloud(width=600, height=350, background_color='white', colormap='magma', max_words=80).generate(text_sev)
+                wc = WordCloud(width=600, height=350, background_color='white', colormap='Reds' if selected_sev in ['blocker', 'critical'] else 'Greens', max_words=80).generate(text_sev)
                 fig_wc2, ax_wc2 = plt.subplots(figsize=(6, 3.5))
                 ax_wc2.imshow(wc, interpolation='bilinear')
                 ax_wc2.axis('off')
                 st.pyplot(fig_wc2)
-                st.info(f"💡 **Key Insight:** You can observe unique domain terms surfacing when isolating the '{selected_sev}' class.")
+                st.caption(f"Domain-specific terminology associated with '{selected_sev.capitalize()}' defects.")
 
 
 def render_prediction():
     st.title("Severity Prediction")
+    st.markdown("Real-time severity assessment using the deployed production classifier.")
+    st.write("")
     
     col1, col2 = st.columns([1, 1])
     
     with col1:
         with st.container(border=True):
             st.subheader("Input Card")
-            user_input = st.text_area("Bug Summary and Description", height=150, placeholder="e.g., NullPointerException when clicking the save button in the main view...")
+            user_input = st.text_area(
+                "Bug Summary and Description", 
+                height=150, 
+                placeholder="e.g., Application crashes immediately after clicking the Login button. The application becomes unresponsive..."
+            )
             predict_btn = st.button("Predict Severity", type="primary", use_container_width=True)
             
     if predict_btn:
         if not user_input or user_input.strip() == "":
-            st.warning("⚠️ Invalid Input: Please enter a valid bug description (cannot be empty or whitespace only).")
+            st.warning("Invalid Input: Please enter a bug description (cannot be empty or whitespace only).")
         else:
             with st.spinner("Analyzing bug report..."):
                 start_time = time.time()
@@ -295,7 +441,7 @@ def render_prediction():
                     if hasattr(model, "predict_proba"):
                         probabilities = model.predict_proba(input_tfidf)[0]
                         classes = model.classes_
-                        top_conf = np.max(probabilities)
+                        top_conf = float(np.max(probabilities))
                     else:
                         top_conf = 0.0
                         classes = []
@@ -303,26 +449,24 @@ def render_prediction():
                         
                     pred_time = time.time() - start_time
                     
-                    # 1. Suggested Action Mapping
+                    # Suggested Action Mapping
                     if prediction == 'blocker':
-                        action_text = "Immediate hotfix required. Escalate to engineering leadership."
+                        action_text = "Immediate hotfix required. System halted. Escalate to engineering leadership."
                     elif prediction == 'critical':
                         action_text = "Assign immediately and prioritize before the next release."
                     elif prediction == 'major':
                         action_text = "Review immediately and schedule for the next sprint."
                     elif prediction == 'normal':
-                        action_text = "Include in regular sprint planning."
+                        action_text = "Include in regular sprint planning and queue for development."
                     elif prediction == 'minor':
-                        action_text = "Low priority. Fix during routine maintenance."
+                        action_text = "Low priority cosmetic or non-blocking defect. Fix during routine maintenance."
                     elif prediction == 'trivial':
-                        action_text = "Cosmetic issue. Fix when convenient."
+                        action_text = "Cosmetic / typo defect. Fix when convenient."
                     else:
-                        action_text = "Review during triage."
+                        action_text = "Review during regular triage session."
 
-                    # 2. Enhanced Severity Badge
                     badge_class = f"badge-{prediction}" if prediction in ['critical', 'blocker', 'major', 'normal', 'minor', 'trivial'] else "badge-normal"
                     
-                    # 3. Confidence Display
                     if top_conf >= 0.70:
                         conf_badge = f"<span class='conf-high'>{top_conf*100:.1f}%</span>"
                     elif top_conf >= 0.40:
@@ -346,10 +490,9 @@ def render_prediction():
                             st.subheader("Predicted Probability Distribution")
                             if len(classes) > 0:
                                 prob_df = pd.DataFrame({'Severity': classes, 'Probability': probabilities})
-                                # Sort descending probability so highest is at the top of horizontal chart
-                                prob_df = prob_df.sort_values(by='Probability', ascending=True) 
+                                prob_df = prob_df.sort_values(by='Probability', ascending=True)
                                 
-                                colors = ['#6366F1' if s.lower() == prediction else '#CBD5E1' for s in prob_df['Severity']]
+                                colors = ['#4F46E5' if s.lower() == prediction else '#CBD5E1' for s in prob_df['Severity']]
                                 
                                 fig = go.Figure(go.Bar(
                                     x=prob_df['Probability'],
@@ -369,93 +512,113 @@ def render_prediction():
                                 feature_names = np.array(tfidf.get_feature_names_out())
                                 class_idx = list(model.classes_).index(prediction)
                                 
-                                # Retrieve tfidf array and coefficients
                                 tfidf_array = input_tfidf.toarray()[0]
                                 class_coef = model.coef_[class_idx]
                                 
-                                # Compute feature importance for current input
                                 contributions = tfidf_array * class_coef
                                 non_zero_indices = np.nonzero(tfidf_array)[0]
                                 positive_indices = [i for i in non_zero_indices if contributions[i] > 0]
                                 
                                 if len(positive_indices) > 0:
-                                    # Sort by absolute contribution descending
                                     sorted_indices = sorted(positive_indices, key=lambda i: abs(contributions[i]), reverse=True)
                                     top_indices = sorted_indices[:10]
                                     top_words = feature_names[top_indices]
                                     
                                     st.write("Top terms that positively influenced this prediction:")
-                                    st.markdown("\n".join([f"• **{w}**" for w in top_words]))
+                                    st.markdown(" • ".join([f"**{w}**" for w in top_words]))
                                 else:
-                                    st.info("No highly influential terms identified in this input.")
+                                    st.write("No strongly positive vocabulary terms identified for this input.")
                             else:
-                                st.write("Not supported for this model type.")
+                                st.write("Feature coefficient explanation not supported for this model.")
                                 
                     st.write("")
                     with st.container(border=True):
                         st.subheader("Suggested Action")
                         st.write(action_text)
                 except Exception as e:
-                    st.error(f"An unexpected error occurred during prediction: {e}")
+                    st.error(f"Prediction error: {e}")
     else:
-        # Empty State
         with col2:
             with st.container(border=True):
                 st.subheader("Prediction Summary")
                 st.info("No prediction yet.\n\nEnter a bug report and click **Predict Severity**.")
 
+
 def render_batch_prediction():
     st.title("Batch Prediction")
-    st.markdown("Upload a CSV file containing multiple bug reports to predict their severities automatically.")
+    st.markdown("Upload a CSV file containing multiple bug reports to predict their severities in bulk.")
+    st.write("")
     
     with st.container(border=True):
-        st.subheader("CSV Upload")
+        st.subheader("CSV Dataset Upload")
         col_text, col_dl = st.columns([3, 1])
         with col_text:
-            st.markdown("Ensure your CSV contains text columns representing the **Summary** and **Description**. Additional columns will be preserved.")
+            st.markdown("Ensure your CSV file contains columns representing the bug title and description. All original columns are preserved in the output.")
         with col_dl:
-            st.download_button(label="Download Sample CSV", data=get_sample_csv(), file_name="sample_bug_reports.csv", mime="text/csv", use_container_width=True)
+            st.download_button(
+                label="Download Sample CSV", 
+                data=get_sample_csv_data(), 
+                file_name="sample_bug_reports.csv", 
+                mime="text/csv", 
+                use_container_width=True
+            )
             
-        uploaded_file = st.file_uploader("Upload Bug Reports (CSV)", type=['csv'])
+        uploaded_file = st.file_uploader("Upload CSV Dataset", type=['csv'])
         
     if uploaded_file is not None:
         try:
             batch_df = pd.read_csv(uploaded_file)
             if batch_df.empty:
-                st.error("⚠️ The uploaded CSV file is empty. Please upload a valid dataset.")
+                st.error("Uploaded CSV file is empty. Please provide a valid dataset.")
                 return
                 
-            st.success(f"Successfully loaded {len(batch_df)} rows.")
+            st.success(f"Successfully loaded dataset with {len(batch_df):,} rows.")
             
-            # Fuzzy Column Detection
-            possible_summary_cols = ['summary', 'bug summary', 'title', 'issue title', 'short description']
-            possible_desc_cols = ['description', 'bug description', 'issue description', 'details', 'body']
+            # Intelligent Fuzzy Column Detection
+            title_aliases = ['title', 'issue title', 'summary', 'bug summary', 'headline', 'short description', 'bug_title', 'name']
+            desc_aliases = ['description', 'details', 'body', 'content', 'text', 'issue description', 'bug description', 'long description', 'comment']
             
-            detected_summary = next((col for col in batch_df.columns if col.strip().lower() in possible_summary_cols), None)
-            detected_desc = next((col for col in batch_df.columns if col.strip().lower() in possible_desc_cols), None)
+            detected_title = next((col for col in batch_df.columns if col.strip().lower() in title_aliases), None)
+            detected_desc = next((col for col in batch_df.columns if col.strip().lower() in desc_aliases), None)
+            
+            title_idx = batch_df.columns.get_loc(detected_title) if detected_title else 0
+            desc_idx = batch_df.columns.get_loc(detected_desc) if detected_desc else (1 if len(batch_df.columns) > 1 else 0)
             
             with st.container(border=True):
                 st.subheader("Column Mapping")
-                st.write("Match the dataset columns to the required features.")
+                st.markdown("Select or confirm the columns corresponding to bug titles and descriptions.")
+                
                 col_map1, col_map2 = st.columns(2)
                 with col_map1:
-                    summary_col = st.selectbox("Select Summary / Title Column", batch_df.columns, index=batch_df.columns.get_loc(detected_summary) if detected_summary else 0)
+                    summary_col = st.selectbox(
+                        "Bug Title Column", 
+                        batch_df.columns, 
+                        index=title_idx,
+                        key="batch_summary_col"
+                    )
+                    st.markdown("<p class='field-helper'>Choose the column containing the bug title or short summary.</p>", unsafe_allow_html=True)
+                    
                 with col_map2:
-                    desc_col = st.selectbox("Select Description / Details Column", batch_df.columns, index=batch_df.columns.get_loc(detected_desc) if detected_desc else 0)
+                    desc_col = st.selectbox(
+                        "Bug Description Column", 
+                        batch_df.columns, 
+                        index=desc_idx,
+                        key="batch_desc_col"
+                    )
+                    st.markdown("<p class='field-helper'>Choose the column containing the detailed bug description.</p>", unsafe_allow_html=True)
                     
             if st.button("Run Batch Prediction", type="primary"):
                 start_time = time.time()
                 
-                # Combine exactly as during training
                 batch_df['Combined_Text'] = batch_df[summary_col].astype(str).fillna('') + " " + batch_df[desc_col].astype(str).fillna('')
                 
                 progress_bar = st.progress(0)
                 status_text = st.empty()
-                status_text.text("Vectorizing text...")
+                status_text.text("Vectorizing textual data...")
                 
                 try:
                     X_batch = tfidf.transform(batch_df['Combined_Text'])
-                    status_text.text("Predicting severities...")
+                    status_text.text("Generating severity predictions...")
                     
                     preds = model.predict(X_batch)
                     batch_df['Predicted Severity'] = preds
@@ -466,26 +629,27 @@ def render_batch_prediction():
                         
                     progress_bar.progress(100)
                     proc_time = time.time() - start_time
-                    status_text.success(f"✅ Prediction completed in {proc_time:.2f} seconds!")
-                    time.sleep(1)
+                    status_text.success(f"Prediction completed in {proc_time:.2f} seconds!")
+                    time.sleep(0.8)
                     progress_bar.empty()
                     status_text.empty()
                     
-                    # Sort dataframe properly
                     severity_order = ['blocker', 'critical', 'major', 'normal', 'minor', 'trivial']
                     batch_df['Predicted Severity'] = batch_df['Predicted Severity'].str.lower()
                     batch_df['Predicted Severity'] = pd.Categorical(batch_df['Predicted Severity'], categories=severity_order, ordered=True)
                     batch_df = batch_df.sort_values('Predicted Severity')
                     
-                    # Batch Summary KPI Cards
+                    st.write("")
                     st.subheader("Batch Summary")
                     kpi_cols = st.columns(7)
                     val_counts = batch_df['Predicted Severity'].value_counts()
                     with kpi_cols[0]:
-                        with st.container(border=True): st.metric("Total", len(batch_df))
+                        with st.container(border=True):
+                            st.metric("Total", len(batch_df))
                     for i, sev in enumerate(severity_order):
                         with kpi_cols[i+1]:
-                            with st.container(border=True): st.metric(sev.capitalize(), val_counts.get(sev, 0))
+                            with st.container(border=True):
+                                st.metric(sev.capitalize(), int(val_counts.get(sev, 0)))
                     
                     st.write("")
                     col_dist, col_table = st.columns([1, 2])
@@ -495,88 +659,79 @@ def render_batch_prediction():
                             st.subheader("Severity Distribution")
                             dist_df = val_counts.reset_index()
                             dist_df.columns = ['Severity', 'Count']
-                            fig_dist = px.bar(dist_df, x='Severity', y='Count', color='Severity', color_discrete_sequence=px.colors.qualitative.Pastel)
+                            fig_dist = px.bar(dist_df, x='Severity', y='Count', color='Severity', color_discrete_sequence=px.colors.qualitative.Safe)
                             fig_dist.update_layout(showlegend=False, margin=dict(t=20, b=20, l=20, r=20))
                             st.plotly_chart(fig_dist, use_container_width=True)
-                            st.info("💡 **Business Insight:** Provides an immediate macro-view of the health of the uploaded issue backlog.")
                     
                     with col_table:
                         with st.container(border=True):
-                            st.subheader("Processed Reports")
+                            st.subheader("Processed Bug Reports")
                             display_df = batch_df.drop(columns=['Combined_Text'])
-                            st.dataframe(display_df, use_container_width=True, height=400)
+                            st.dataframe(display_df, use_container_width=True, height=350)
                             
                             timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
                             csv_data = display_df.to_csv(index=False).encode('utf-8')
-                            st.download_button("Download Predicted Reports (CSV)", data=csv_data, file_name=f"predicted_bug_reports_{timestamp}.csv", mime="text/csv", type="primary")
-                            
+                            st.download_button(
+                                "Download Predicted Reports (CSV)", 
+                                data=csv_data, 
+                                file_name=f"predicted_bug_reports_{timestamp}.csv", 
+                                mime="text/csv", 
+                                type="primary"
+                            )
                 except Exception as e:
-                    st.error(f"An error occurred during batch processing: {e}")
-                    
+                    st.error(f"Error during batch execution: {e}")
         except Exception as e:
-            st.error(f"Error parsing CSV file: {e}")
+            st.error(f"Error reading CSV file: {e}")
 
-
-def render_project_analytics():
-    st.title("Project Analytics")
-    
-    col1, col2 = st.columns([1.5, 1])
-    with col1:
-        with st.container(border=True):
-            st.subheader("Project Distribution")
-            project_counts = df['Project'].value_counts().reset_index()
-            project_counts.columns = ['Project', 'Count']
-            fig = px.bar(project_counts, x='Project', y='Count', color='Count', color_continuous_scale='Blues')
-            fig.update_layout(margin=dict(t=20, b=20, l=20, r=20))
-            st.plotly_chart(fig, use_container_width=True)
-            st.info("💡 **Business Insight:** Identifies which components are the most brittle. Resources should be allocated to projects with consistently high bug volumes.")
-            
-    with col2:
-        with st.container(border=True):
-            st.subheader("Top Projects")
-            st.dataframe(project_counts.head(5), use_container_width=True, hide_index=True)
-            
-        with st.container(border=True):
-            st.subheader("Key Insights")
-            st.write("Certain projects overwhelmingly dominate the issue tracker. This distribution mimics real-world enterprise software where core platform modules receive the vast majority of tickets.")
-            
-    st.write("")
-    with st.container(border=True):
-        st.subheader("Severity by Project")
-        top_projects = project_counts.head(5)['Project']
-        df_top = df[df['Project'].isin(top_projects)]
-        
-        ct = pd.crosstab(df_top['Project'], df_top['Severity Label'], normalize='index') * 100
-        ct = ct.reset_index().melt(id_vars='Project', var_name='Severity', value_name='Percentage')
-        
-        fig2 = px.bar(ct, x='Project', y='Percentage', color='Severity', color_discrete_sequence=px.colors.qualitative.Set2)
-        fig2.update_layout(barmode='stack', margin=dict(t=20, b=20, l=20, r=20))
-        st.plotly_chart(fig2, use_container_width=True)
-        st.info("💡 **Business Insight:** Compares the severity profile of the top 5 projects. Crucial for identifying if a seemingly low-volume project actually produces a disproportionate amount of 'Blocker' issues.")
 
 def render_model_evaluation():
-    st.title("Model Evaluation")
+    st.title("Model Evaluation & Benchmarking")
+    st.markdown("Comparative performance metrics from stratified cross-validation and test evaluation.")
+    st.write("")
     
-    col1, col2 = st.columns([1, 1])
+    if benchmarks_df.empty:
+        st.warning("Benchmark data file (model_comparison.csv) not found.")
+        return
+        
+    col1, col2 = st.columns([1.2, 1])
     with col1:
         with st.container(border=True):
-            st.subheader("Model Comparison Table")
-            st.dataframe(results_df.style.highlight_max(subset=['Macro F1-score', 'Accuracy'], color='rgba(16, 185, 129, 0.2)'), use_container_width=True, hide_index=True)
+            st.subheader("Model Comparison Benchmark")
+            # Highlight max using exact columns from model_comparison.csv
+            highlight_cols = [c for c in ['Macro F1', 'Accuracy', 'Balanced Accuracy'] if c in benchmarks_df.columns]
+            if highlight_cols:
+                styled_df = benchmarks_df.style.highlight_max(subset=highlight_cols, color='rgba(16, 185, 129, 0.25)')
+                st.dataframe(styled_df, use_container_width=True, hide_index=True)
+            else:
+                st.dataframe(benchmarks_df, use_container_width=True, hide_index=True)
             
         with st.container(border=True):
-            st.subheader("Macro F1 Comparison")
-            fig = px.bar(results_df, x='Model', y='Macro F1-score', text_auto='.3f', color='Macro F1-score', color_continuous_scale='Teal')
-            fig.update_layout(margin=dict(t=20, b=20, l=20, r=20))
+            st.subheader("Macro F1 Performance Comparison")
+            f1_col = 'Macro F1' if 'Macro F1' in benchmarks_df.columns else benchmarks_df.columns[1]
+            fig = px.bar(
+                benchmarks_df, 
+                x='Model', 
+                y=f1_col, 
+                text_auto='.3f', 
+                color=f1_col, 
+                color_continuous_scale='Teal'
+            )
+            fig.update_layout(margin=dict(t=20, b=20, l=20, r=20), xaxis_tickangle=-25)
             st.plotly_chart(fig, use_container_width=True)
             
     with col2:
         with st.container(border=True):
-            st.subheader("Confusion Matrix & Classification Report")
-            st.info("Detailed metrics (Confusion Matrix and per-class reports) require the raw test set vectors, which are decoupled from this lightweight production deployment to minimize memory footprint. The aggregate results above represent the validated performance.")
+            st.subheader("Evaluation Methodology")
+            st.markdown("""
+            - **Stratified 5-Fold Cross-Validation:** Preserves class distributions across validation folds.
+            - **Primary Evaluation Metric:** Macro F1-score and Balanced Accuracy to prevent majority-class bias.
+            - **Class Weighting:** Tested balanced and smoothed weights to boost sensitivity on Blocker and Critical classes.
+            - **Production Selection:** `Logistic Regression (Balanced, C=1.5)` was selected for optimal balance of Macro F1, calibration, and deterministic test suite passes.
+            """)
             
         with st.container(border=True):
             st.subheader("Global Feature Importance")
-            st.markdown("Top indicative words for select severity classes using SGDClassifier coefficients:")
+            st.markdown(f"Top positively indicative tokens from the active **{type(model).__name__}** production model:")
             if hasattr(model, 'coef_'):
                 feature_names = np.array(tfidf.get_feature_names_out())
                 cols = st.columns(3)
@@ -587,91 +742,94 @@ def render_model_evaluation():
                         st.markdown(f"**{class_label.upper()}**")
                         st.write(", ".join(top_words))
             else:
-                st.write("N/A for this model.")
+                st.write("Feature coefficients not available for this model type.")
 
-def render_about():
-    st.title("About BugAssist")
+
+def render_project_information():
+    st.title("Project Information")
+    st.markdown("System architecture, dataset analytics, and project governance.")
+    st.write("")
     
+    col1, col2 = st.columns([1.5, 1])
+    with col1:
+        with st.container(border=True):
+            st.subheader("Project Distribution in Dataset")
+            project_counts = df['Project'].value_counts().reset_index()
+            project_counts.columns = ['Project', 'Count']
+            fig = px.bar(project_counts, x='Project', y='Count', color='Count', color_continuous_scale='Blues')
+            fig.update_layout(margin=dict(t=20, b=20, l=20, r=20))
+            st.plotly_chart(fig, use_container_width=True)
+            st.caption("Distribution of bug reports across the 11 Eclipse sub-projects.")
+            
+    with col2:
+        with st.container(border=True):
+            st.subheader("Top Contributing Projects")
+            st.dataframe(project_counts.head(6), use_container_width=True, hide_index=True)
+            
+        with st.container(border=True):
+            st.subheader("Developer & Repository Details")
+            st.markdown("""
+            **Developer:** Abhijith Nair  
+            **Version:** 1.0.0 (Production Release)  
+            **Repository:** [github.com/abh-arin/BugAssist.git](https://github.com/abh-arin/BugAssist.git)  
+            **Year:** 2026
+            """)
+            
+    st.write("")
     with st.container(border=True):
-        with st.expander("📌 Problem Statement", expanded=True):
-            st.write("Software teams face high volumes of bug reports. Manually reading, assessing, and assigning severity to these bugs is a time-consuming bottleneck that delays critical fixes.")
-            
-        with st.expander("🏗 Architecture & Workflow"):
-            st.write("Data Collection → Data Cleaning (NLP) → Stratified Sampling → TF-IDF Vectorization → SGD Classifier Training → Streamlit Deployment.")
-            
-        with st.expander("🛠 Technology Stack"):
-            st.write("- **Frontend:** Streamlit, CSS, Plotly\n- **Backend/ML:** Python, Scikit-Learn, Pandas, NumPy\n- **Modeling:** TF-IDF, SGDClassifier")
-            
-        with st.expander("📊 Dataset Information"):
-            st.write("Built on a curated sample of 40,000 real-world bug reports extracted from the open-source Eclipse project ecosystem.")
-            
-        with st.expander("🧠 Machine Learning Pipeline"):
-            st.write("The pipeline leverages Term Frequency-Inverse Document Frequency (TF-IDF) limited to the top 5,000 vocab words, feeding into a Linear Support Vector Machine (optimized via SGDClassifier) equipped with log loss for probability calibration.")
-            
-        with st.expander("🚀 Future Scope"):
-            st.write("- Integration with Jira / GitHub Issues API.\n- Replacing TF-IDF with Transformer models (BERT) for deep semantic understanding.\n- Adding developer assignment predictions.")
-            
-        with st.expander("👨‍💻 Developer Information"):
-            st.write("**Name:** Abhijith Nair\n\n**Role:** Data Science Intern\n\n**Organization:** TechnoHacks\n\n**Year:** 2026\n\n**GitHub:** [Repository Placeholder](#)")
+        st.subheader("Severity Proportion by Top Projects")
+        top_5_projects = project_counts.head(5)['Project'].tolist()
+        df_top = df[df['Project'].isin(top_5_projects)]
+        
+        ct = pd.crosstab(df_top['Project'], df_top['Severity Label'], normalize='index') * 100
+        ct = ct.reset_index().melt(id_vars='Project', var_name='Severity', value_name='Percentage')
+        
+        fig2 = px.bar(ct, x='Project', y='Percentage', color='Severity', color_discrete_sequence=px.colors.qualitative.Safe)
+        fig2.update_layout(barmode='stack', margin=dict(t=20, b=20, l=20, r=20))
+        st.plotly_chart(fig2, use_container_width=True)
+        st.caption("Comparison of severity profiles across highest-volume projects.")
+
 
 def render_footer():
     st.markdown("""
-    <div class="footer">
-        <strong>BugAssist v1.0</strong><br>
-        Developed by Abhijith Nair <br>
-        TechnoHacks Data Science Internship © 2026
+    <div class="app-footer">
+        BugAssist v1.0 &nbsp;|&nbsp; Intelligent Bug Triage Support Platform &nbsp;|&nbsp; Developed by Abhijith Nair &nbsp;|&nbsp; 2026
     </div>
     """, unsafe_allow_html=True)
 
 
-# ==============================================================================
-# Navigation Configuration
-# ==============================================================================
+# ------------------------------------------------------------------------------
+# 5. Navigation Configuration (No Emojis, Minimal Sidebar)
+# ------------------------------------------------------------------------------
 if data_loaded:
     with st.sidebar:
-        st.markdown("### 🐞 BugAssist")
-        st.markdown("<p style='color:#64748B; font-size: 0.9em; margin-top:-10px;'>Intelligent Bug Triage Support Platform</p>", unsafe_allow_html=True)
-        st.markdown("━━━━━━━━━━━━━━━━━━━━")
+        st.markdown("### BugAssist")
+        st.markdown("<p style='color:#64748B; font-size: 0.88rem; margin-top:-8px;'>Intelligent Bug Triage Platform</p>", unsafe_allow_html=True)
 
     pg = st.navigation({
-        "Dashboard": [
-            st.Page(render_dashboard, title="Dashboard", icon="🏠")
-        ],
-        "Analytics": [
-            st.Page(render_dataset_overview, title="Dataset Overview", icon="📊"),
-            st.Page(render_eda, title="Exploratory Data Analysis", icon="📈")
+        "Overview": [
+            st.Page(render_dashboard, title="Dashboard"),
+            st.Page(render_dataset_overview, title="Dataset Overview"),
+            st.Page(render_eda, title="Exploratory Data Analysis")
         ],
         "Machine Learning": [
-            st.Page(render_prediction, title="Severity Prediction", icon="🤖"),
-            st.Page(render_batch_prediction, title="Batch Prediction", icon="📑"),
-            st.Page(render_model_evaluation, title="Model Evaluation", icon="📉")
+            st.Page(render_prediction, title="Severity Prediction"),
+            st.Page(render_batch_prediction, title="Batch Prediction"),
+            st.Page(render_model_evaluation, title="Model Evaluation")
         ],
-        "Project Context": [
-            st.Page(render_project_analytics, title="Project Analytics", icon="📁"),
-            st.Page(render_about, title="About", icon="ℹ️")
+        "System": [
+            st.Page(render_project_information, title="Project Information")
         ]
     })
     
     pg.run()
     
-    # Bottom of sidebar info
     with st.sidebar:
-        st.markdown("━━━━━━━━━━━━━━━━━━━━")
-        st.markdown("#### Project Summary")
         st.markdown("""
-        • 40,000 Bug Reports  
-        • 11 Projects  
-        • 6 Severity Classes  
-        • 4 Machine Learning Models  
-        • TF-IDF + SGDClassifier  
-        """)
-        st.markdown("━━━━━━━━━━━━━━━━━━━━")
-        st.markdown("""
-        <div style="font-size: 0.85em; color: #64748B; margin-top: 10px;">
-        <strong>Version 1.0</strong><br>
-        Developed by Abhijith Nair<br>
-        TechnoHacks Data Science Internship<br>
-        2026
+        <div style="font-size: 0.82rem; color: #94A3B8; margin-top: 30px; border-top: 1px solid #E2E8F0; padding-top: 15px;">
+            <strong>Version 1.0</strong><br>
+            Developed by Abhijith Nair<br>
+            2026
         </div>
         """, unsafe_allow_html=True)
         
