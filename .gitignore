@@ -8,3 +8,10 @@ __pycache__/
 .mypy_cache/
 .DS_Store
 Thumbs.db
+
+# Local database files
+*.db
+
+# Backup files
+app/app_backup.py
+*.bak
