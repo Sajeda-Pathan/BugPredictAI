@@ -307,6 +307,10 @@ def render_dashboard():
                 <div class="tech-desc">Pandas, NumPy</div>
             </div>
             <div class="tech-card">
+    <div class="tech-title">Database Management</div>
+    <div class="tech-desc">SQLite</div>
+ </div>
+            <div class="tech-card">
                 <div class="tech-title">Visualization</div>
                 <div class="tech-desc">Plotly, Seaborn, Matplotlib</div>
             </div>
