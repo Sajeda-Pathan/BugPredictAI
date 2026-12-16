@@ -30,7 +30,7 @@ init_db()
 # 2. Page Configuration & Custom CSS (Clean Enterprise Theme)
 # ------------------------------------------------------------------------------
 st.set_page_config(
-    page_title="BugAssist - Intelligent Bug Triage Platform",
+    page_title="BugPredict AI - Bug Severity and Priority Prediction",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -220,7 +220,7 @@ except Exception as e:
 # ------------------------------------------------------------------------------
 
 def render_dashboard():
-    st.title("BugAssist Dashboard")
+    st.title("BugPredict AI Dashboard")
     st.markdown("Intelligent bug triage platform designed for automated severity assessment and engineering prioritization.")
     st.write("")
 
@@ -256,10 +256,11 @@ def render_dashboard():
         with st.container(border=True):
             st.subheader("Project Overview")
             st.markdown("""
-            **Business Problem:** Manual bug triage in large software ecosystems is labor-intensive, error-prone, and delays resolution of critical defects. Unstructured text descriptions complicate consistent severity assignment.
-
-            **System Objective:** BugAssist provides an automated, NLP-driven decision support system that predicts defect severity in real-time, surfaces influential diagnostic terms, and suggests immediate remediation actions.
-            """)
+**Developer:** Sajeda Pathan  
+**Version:** 1.0.0  
+**Repository:** [Sajeda-Pathan/BugPredictAI](https://github.com/Sajeda-Pathan/BugPredictAI)  
+**Year:** 2026
+""")
 
         with st.container(border=True):
             st.subheader("Workflow Pipeline")
@@ -996,13 +997,13 @@ def render_project_information():
             st.dataframe(project_counts.head(6), use_container_width=True, hide_index=True)
 
         with st.container(border=True):
-            st.subheader("Developer & Repository Details")
-            st.markdown("""
-            **Developer:** Abhijith Nair
-            **Version:** 1.0.0 (Production Release)
-            **Repository:** [github.com/abh-arin/BugAssist.git](https://github.com/abh-arin/BugAssist.git)
-            **Year:** 2026
-            """)
+         st.subheader("Developer & Repository Details")
+        st.markdown("""
+    **Developer:** Sajeda Pathan  
+    **Version:** 1.0.0  
+    **Repository:** [Sajeda-Pathan/BugPredictAI](https://github.com/Sajeda-Pathan/BugPredictAI)  
+    **Year:** 2026
+    """)
 
     st.write("")
     with st.container(border=True):
@@ -1027,7 +1028,7 @@ def render_project_information():
 # ------------------------------------------------------------------------------
 if data_loaded:
     with st.sidebar:
-        st.markdown("### BugAssist")
+        st.markdown("### BugPredict AI")
         st.markdown("<p style='color:#64748B; font-size: 0.88rem; margin-top:-8px;'>Intelligent Bug Triage Platform</p>", unsafe_allow_html=True)
 
     pg = st.navigation({
